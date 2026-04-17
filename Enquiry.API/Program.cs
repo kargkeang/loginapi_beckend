@@ -1,51 +1,71 @@
 using Enquiry.API.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
+// --- 1. Add services to the container ---
 builder.Services.AddControllers();
-
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddCors();
+// ตั้งค่า CORS
 builder.Services.AddCors(options =>
 {
 	options.AddPolicy(name: "allowCors",
 		builder =>
 		{
-			builder.WithOrigins("https://localhost:4200", "http://localhost:4200")
-				.AllowCredentials()
-				.AllowAnyHeader()
-				.AllowAnyMethod();
+			builder.WithOrigins("http://localhost:4200", "https://localhost:4200")
+				.AllowAnyMethod()
+				.AllowAnyHeader() 
+				.AllowCredentials();
 		});
 });
 
-/*
-builder.Services.AddDbContext<EnquiryDbContext>(options =>
-	options.UseSqlServer(builder.Configuration.GetConnectionString("EnquiryCon")));
-builder.Services.AddDbContext<AppointmentDbContextcs>(options =>
-	options.UseSqlServer(builder.Configuration.GetConnectionString("ApointmentCon")));
-*/
+// ตั้งค่า Database
 builder.Services.AddDbContext<UserDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("userCon"))); 
-    // ต้องเป็น "userCon" ตามในไฟล์ JSON ของคุณ
+	options.UseSqlServer(builder.Configuration.GetConnectionString("userCon")));
+
+
+var jwtSettings = builder.Configuration.GetSection("Jwt");
+var key = Encoding.ASCII.GetBytes(jwtSettings["Key"]!);
+
+builder.Services.AddAuthentication(options =>
+{
+	options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+	options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+	options.TokenValidationParameters = new TokenValidationParameters
+	{
+		ValidateIssuer = true,
+		ValidateAudience = true,
+		ValidateLifetime = true,
+		ValidateIssuerSigningKey = true,
+		ValidIssuer = jwtSettings["Issuer"],
+		ValidAudience = jwtSettings["Audience"],
+		IssuerSigningKey = new SymmetricSecurityKey(key)
+	};
+});
+
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+
 if (app.Environment.IsDevelopment())
 {
-	app.UseSwagger(); // เพิ่มบรรทัดนี้เพื่อสร้างไฟล์ swagger.json
-	app.UseSwaggerUI(); // เพิ่มบรรทัดนี้เพื่อแสดงหน้าเว็บ UI
-	app.MapOpenApi();
+	app.UseSwagger();
+	app.UseSwaggerUI();
 }
 
 app.UseHttpsRedirection();
 
+
 app.UseCors("allowCors");
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
